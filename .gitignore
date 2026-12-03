@@ -4,3 +4,4 @@ logs/
 *.pt
 *.mp4
 .DS_Store
+!docs/media/*.mp4

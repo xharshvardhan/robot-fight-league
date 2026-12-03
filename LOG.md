@@ -177,3 +177,61 @@ arms, few head shots and almost no kicks.
   (`scripts/eval.py`) was needed before any comparison was trusted.
 - When a resumed run reports its "final" checkpoint, check which directory it was saved to: resumed runs write to a
   new timestamped directory.
+
+---
+
+# 15 Nov to 3 Dec 2026: from reward-only gyms to a motion-tracking boxer
+
+## Why the approach changed
+
+The reward-only fighters above hit hard but never looked like fighters, and each reward term fixed one habit and bred
+another. From mid November the project switched to the standard recipe in published humanoid boxing work: a body that
+tracks human motion, with a decision layer on top.
+
+## What was built
+
+- **New body: Unitree H2.** Simulation model built from Unitree's public description (`stack/robots/build_h2.py`),
+  head locked, 29 joints. A general motion tracker was trained first on 25, then 74 retargeted CMU clips (25 clips:
+  about 31 minutes on one L4, evaluation return 0.936, no clip failed).
+- **Video to robot.** A pipeline from a single-camera video of a person to robot joint targets works end to end. Fixed
+  cameras give usable motion; moving broadcast cameras give floating, sliding feet. Source videos are not in this
+  repository.
+- **Boxing motion.** Two-person boxing recordings (DuoBox, from Ready-to-React, ICLR 2025; non-commercial research
+  licence) retargeted to the H2. Neither the data nor anything trained on it is in this repository.
+- **A referee that could be gamed, then fixed (25 Nov).** The first panel score rewarded any fast hand near the
+  opponent. The corrected referee counts closing speed only; numbers before and after are not comparable.
+- **Two judges.** A held-out panel of opponents, and a video-language model ("coach") that watches an 8-bout film at 10
+  frames a second and gives six 0 to 10 scores (balance, distance, punching, defence, footwork, looks like boxing) plus
+  faults with likely causes. Nothing is called better unless both agree and falls, floor time, lean and jerk are no
+  worse. Every scored checkpoint is filmed.
+- **Planner on a slow clock.** A small network picks the next move from a vocabulary every 0.1 s, sees the opponent,
+  and is trained by self-play against a pool of past fighters.
+- **Ring film renderer** with ropes, gloves, three cameras and a health / power / stamina display
+  (`stack/tracker/showcase_render.py`), and a fixed failure-case suite (`stack/tracker/failure_suite.py`).
+
+## What the numbers say
+
+- Fifteen one-change reward runs moved the panel score from +79 to +209 while the coach's "looks like boxing" stayed
+  at 2 to 4 out of 10. Panel score alone was not measuring what a viewer sees.
+- Diagnosis (26 Nov): the learned habit threw 6 punch attempts in 72 s where the human clips through the same tracker
+  throw 70. A mean-squared-error habit averages "punch" and "don't punch" into "don't", so every punch was being
+  invented by an additive push, which is why they looked like arm-only shoves whatever the reward.
+- **Current best fighter** (`sp_v15b`): coach 32 and 33 out of 60 on two seeds (second seed: balance 8, distance 7,
+  punching 4, defence 5, footwork 3, looks 6).
+- **About 58 later fighters and four new control designs** (a boxing-habit network, a style critic used as a reward,
+  direct residual control on the frozen tracker, an older 50 Hz pilot) failed one judge or the other. Typical failures:
+  a better panel score bought with jerky motion, flat feet, or one arm doing nothing; several froze in place.
+- A promising result with one loss term switched off did not repeat on a second seed. Single-seed wins are no longer
+  reported.
+
+## What a viewer still sees wrong
+
+Punches are replayed movements that sometimes connect, not blows aimed at the head. Almost everything comes off the
+lead hand. No ducking, slipping, uppercuts, or footwork that reacts to the opponent.
+
+## Where it stands
+
+The recordings are now the limit: the move library has too few seconds of most moves, and none of some. Next step is a
+larger, more varied set of boxing moves from a text-to-motion generator for robots (NVIDIA Kimodo, robot variant),
+each clip passing the gate in `docs/MOCAP_INGEST_SPEC.md` before use, and a first fighter trained on it against a
+bar fixed in advance: 35 out of 60 from the coach, the panel agreeing, and a second-seed film before any claim.

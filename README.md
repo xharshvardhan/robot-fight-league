@@ -1,12 +1,39 @@
 # Robot Fight League
 
-Simulated humanoid fighters (Unitree G1 in MuJoCo) that learn to strike, kick, defend and spar from reward alone: no
-motion capture in the training loop, no hand-animated moves. This repository is the working log of that project: the
-training gyms, the experiments with their numbers, and the things that went wrong.
+Simulated humanoid boxers in MuJoCo. Two Unitree H2 robots (earlier: G1) learn to stand, move, punch and react to each
+other, with no hand-animated moves. This repository is the working log of that project: the code, the experiments with
+their numbers, and the things that went wrong.
 
-**Status (14 Nov 2026): work in progress.** The fighters stay on their feet, hit hard and trade with each other in
-self-play. They do not yet look like trained fighters: the guard is loose, kicks rarely appear in a bout, and there is
-no ring, get-up or referee count in the current fight gym. See [LOG.md](LOG.md) for where each of those stands.
+## Latest fights (3 Dec 2026)
+
+| | |
+|---|---|
+| ![ring bout](docs/media/21_ring_bout.gif) | ![ring bout](docs/media/22_ring_bout.gif) |
+| ![ring bout](docs/media/23_ring_bout.gif) | Current best fighter (white, red gloves) against an earlier one (blue). Ring, gloves, three cameras and a health / power / stamina bar per fighter; the figure in brackets is the total impulse that fighter has landed. Full 72 s film: [docs/media/20_ring_showcase.mp4](docs/media/20_ring_showcase.mp4). |
+
+*These films are non-commercial research results. The boxing style was learned from the DuoBox two-person boxing
+recordings (Ready-to-React, ICLR 2025); no part of that dataset, and no network trained on it, is in this repository.*
+
+**Status (3 Dec 2026): work in progress, and honest about it.** The fighters keep their feet, hold a guard, close
+distance and trade. They do not yet box with intent: punches often connect by chance rather than being aimed at the
+head, almost everything comes off the lead hand, and there is no ducking, slipping or uppercut. An automatic video
+reviewer scores the best fighter 32 to 33 out of 60, and about 58 later fighters and four new control designs have
+failed to beat it on both of our tests. The conclusion in the log is that the motion recordings, not the reward, are
+now the limit; the next step is a larger and more varied set of boxing moves.
+
+## How it works now
+
+1. **Body.** One network tracks reference motion on the H2 (29 joints, 50 times a second) and stays upright under
+   pushes and contact.
+2. **Moves.** A library of short boxing moves, retargeted from recordings to the robot, each checked by a clip gate
+   before it may be used (`docs/MOCAP_INGEST_SPEC.md`, `stack/tracker/mocap_gate.py`).
+3. **Planner.** A small network on a slower clock watches the opponent and picks the next move; trained by self-play
+   against a pool of past fighters (`stack/tracker/planner_*.py`).
+4. **Two judges.** A fighter is only called better if a held-out panel of opponents says so **and** a video-language
+   model that watches the film agrees, with falls, floor time, lean and jerkiness no worse
+   (`stack/eyes/coach.py`, `docs/RULEBOOK.md`). Most of the log is fighters that passed one judge and failed the other.
+
+## Earlier work (November): skills from reward alone, on the G1
 
 | Single skills, one network each | Combo pads: choose target, limb and order |
 |---|---|
@@ -25,7 +52,11 @@ no ring, get-up or referee count in the current fight gym. See [LOG.md](LOG.md) 
 | `gyms/spar` | Two-robot gyms: contact test, rule-switched bout, sparring against specialists, and the **fight gym** with self-play |
 | `scripts` | Headless clip recorder, per-skill evaluation, bout scorecard, installer |
 | `docs` | [Architecture](docs/architecture.html) and [training plan](docs/plan.html) as illustrated pages (open locally), clips |
-| `motions` | An early, abandoned track: retargeting CMU motion capture to the G1 |
+| `motions` | Retargeting CMU motion capture to the robot |
+| `stack/tracker` | Current stack: body tracker tools, move library, planner, self-play, panels, diagnostics, ring film renderer |
+| `stack/eyes` | Video reviewer ("coach"), per-punch notation, film index builder |
+| `stack/robots` | Builds the H2 simulation model from Unitree's public description (meshes not included) |
+| `docs/RULEBOOK.md` | The rules every run and every "better" claim must follow |
 
 ## How a hit is scored (fight gym)
 
@@ -40,7 +71,7 @@ A contact only counts if it is new, above 100 N, at that zone of the opponent's 
 (1.5 m/s for a fist, 3 m/s for a leg). Every one of those conditions exists because a fighter found a way to score
 without it; the log has the clips.
 
-## Running it
+## Running the November gyms
 
 Tested with [unitree_rl_mjlab](https://github.com/unitreerobotics/unitree_rl_mjlab) at commit `1425b15`, mjlab 1.2.0,
 MuJoCo and MuJoCo Warp 3.5.0, rsl-rl-lib 5.0.1, PyTorch 2.15, Python 3.11, on a single NVIDIA T4 or L4.
@@ -66,7 +97,7 @@ FIGHT_RIVAL=<checkpoint> MUJOCO_GL=egl python play_video.py 920 G1-SelfPlay --ch
 Trained networks from the log are attached to the repository's releases. The older gyms (`G1-Bout`, `G1-Sparring`)
 expect four specialist networks in `~/teachers/` named `walk.pt`, `strike.pt`, `defend.pt`, `getup.pt`.
 
-## Design in one paragraph
+## Design of the November gyms in one paragraph
 
 Each fighter is a small feed-forward network (three layers of 512, 256 and 128 units, about a quarter of a million
 weights) that reads joint angles and speeds, body tilt and spin, its own last command, the positions of its targets and
@@ -78,6 +109,6 @@ gym where several targets are always visible, stance is paid continuously, and t
 ## Credits and licences
 
 Code in this repository is MIT licensed (see [LICENSE](LICENSE)). It builds on unitree_rl_mjlab, mjlab, MuJoCo, MuJoCo
-Warp and rsl_rl, and uses the Unitree G1 model; see [THIRD_PARTY.md](THIRD_PARTY.md). The `motions` track used the CMU
+Warp and rsl_rl, and uses the Unitree G1 and H2 models; see [THIRD_PARTY.md](THIRD_PARTY.md). The `motions` track used the CMU
 Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, created with funding from NSF EIA-0196217); the data itself is
 not included here.
